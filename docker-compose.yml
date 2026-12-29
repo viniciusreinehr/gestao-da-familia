@@ -1,0 +1,74 @@
+services:
+  php:
+    build: .
+    ports:
+      - "8080:80"
+    volumes:
+      - .:/var/www/html
+      - vendor:/var/www/html/vendor
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      APP_DEV_ORIGIN: ${APP_DEV_ORIGIN:-}
+      APP_SECRET: ${APP_SECRET:?Defina APP_SECRET no .env}
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-family_finance}
+      DB_USER: ${DB_USER:-family_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env}
+      MAILER_DSN: ${MAILER_DSN:-smtp://mailpit:1025}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@gestao.local}
+    depends_on:
+      db:
+        condition: service_healthy
+      frontend:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    command: ["sh", "-c", "composer install --no-interaction --prefer-dist && apache2-foreground"]
+
+  db:
+    image: mysql:5.7
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:${DB_PUBLISHED_PORT:-3306}:3306"
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: ${DB_NAME:-family_finance}
+      MYSQL_USER: ${DB_USER:-family_app}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -u$$MYSQL_USER -p$$MYSQL_PASSWORD -e 'SELECT 1' $$MYSQL_DATABASE"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    working_dir: /workspace
+    entrypoint: ["sh", "/workspace/docker/frontend.sh"]
+    volumes:
+      - .:/workspace
+      - node-modules:/workspace/node_modules
+    environment:
+      API_PROXY_TARGET: http://php:80
+      LOCAL_UID: ${LOCAL_UID:-1000}
+      LOCAL_GID: ${LOCAL_GID:-1000}
+    ports:
+      - "5173:5173"
+    command: ["sh", "-c", "npm ci && npm run build"]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+volumes:
+  db-data:
+  vendor:
+  node-modules:

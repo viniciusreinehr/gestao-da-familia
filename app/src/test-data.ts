@@ -1,0 +1,19 @@
+import type { DashboardData } from './api';
+
+export const dashboardData: DashboardData = {
+  balance: 1430, income: 3850, expenses: 2420, currency: 'BRL', period: '2026-12', source: 'mock',
+  accounts: [
+    { id: 'rent', name: 'Aluguel', category: 'Moradia', amount: 900, status: 'paid', dueDate: '2026-12-05' },
+    { id: 'groceries', name: 'Mercado', category: 'Alimentação', amount: 320, status: 'due_today', dueDate: '2026-12-10' },
+    { id: 'energy', name: 'Energia', category: 'Contas básicas', amount: 145, status: 'due_soon', dueDate: '2026-12-13' },
+    { id: 'internet', name: 'Internet', category: 'Contas básicas', amount: 90, status: 'overdue', dueDate: '2026-12-02' },
+  ],
+  evolution: [
+    { period: '2026-07', income: 3200, expenses: 2650, balance: 550 },
+    { period: '2026-08', income: 3400, expenses: 2780, balance: 620 },
+    { period: '2026-09', income: 3300, expenses: 2590, balance: 710 },
+    { period: '2026-10', income: 3600, expenses: 2780, balance: 820 },
+    { period: '2026-11', income: 3750, expenses: 2650, balance: 1100 },
+    { period: '2026-12', income: 3850, expenses: 2420, balance: 1430 },
+  ],
+};

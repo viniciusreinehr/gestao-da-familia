@@ -1,0 +1,9 @@
+/.env
+/vendor/
+node_modules/
+/public/index.html
+/public/assets/
+/.phpunit.cache/
+/coverage/
+*.tsbuildinfo
+*.log
