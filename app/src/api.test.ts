@@ -92,4 +92,15 @@ describe('API', () => {
     expect(fetch).toHaveBeenNthCalledWith(2, '/api/transactions/1', expect.objectContaining({ method: 'PUT' }));
     expect(fetch).toHaveBeenNthCalledWith(3, '/api/transactions/1', expect.objectContaining({ method: 'DELETE' }));
   });
+
+  it('carrega contas e cadastra opções personalizadas', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(response(session))
+      .mockResolvedValueOnce(response({ transactions: [], categories: [], accounts: [{ id: 'acc_1', label: 'Aluguel' }] }))
+      .mockResolvedValueOnce(response({ id: 'cat_1', label: 'Pets' }));
+    vi.stubGlobal('fetch', fetch);
+    const { getTransactions, createTransactionOption } = await import('./api');
+    expect((await getTransactions()).accounts).toEqual([{ id: 'acc_1', label: 'Aluguel' }]);
+    expect(await createTransactionOption('category', 'Pets')).toEqual({ id: 'cat_1', label: 'Pets' });
+    expect(fetch).toHaveBeenNthCalledWith(3, '/api/transaction-options/category', expect.objectContaining({ method: 'POST', body: JSON.stringify({ label: 'Pets' }) }));
+  });
 });

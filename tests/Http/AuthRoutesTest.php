@@ -57,14 +57,14 @@ final class AuthRoutesTest extends TestCase
         $dashboard = $this->app->handle($this->request('GET', '/api/dashboard', [], $cookies, $csrf));
         self::assertSame(200, $dashboard->getStatusCode());
         $data = $this->json($dashboard);
-        self::assertSame('mock', $data['source']);
-        self::assertSame(3850, $data['income']);
-        self::assertSame(2420, $data['expenses']);
-        self::assertSame(1430, $data['balance']);
-        self::assertCount(4, $data['accounts']);
+        self::assertSame('real', $data['source']);
+        self::assertEquals(0, $data['income']);
+        self::assertEquals(0, $data['expenses']);
+        self::assertEquals(0, $data['balance']);
+        self::assertCount(0, $data['accounts']);
         self::assertCount(6, $data['evolution']);
         $other = $this->app->handle($this->request('GET', '/api/dashboard?period=2026-11', [], $cookies, $csrf));
-        self::assertSame(1100, $this->json($other)['balance']);
+        self::assertEquals(0, $this->json($other)['balance']);
         $invalid = $this->app->handle($this->request('GET', '/api/dashboard?period=invalid', [], $cookies, $csrf));
         self::assertSame(422, $invalid->getStatusCode());
 
@@ -120,6 +120,50 @@ final class AuthRoutesTest extends TestCase
         self::assertSame(200, $delete->getStatusCode());
         $restore = $this->app->handle($this->request('POST', '/api/transactions/' . $id . '/restore', [], $cookies, $csrf));
         self::assertSame(15000, $this->json($restore)['amountCents']);
+    }
+
+    public function testOptionsAreCreatedAndReturnedForTheAuthenticatedUser(): void
+    {
+        $session = $this->app->handle($this->request('GET', '/api/session'));
+        preg_match('/family_session=([0-9a-f]{64})/', $session->getHeaderLine('Set-Cookie'), $matches);
+        $csrf = $this->json($session)['csrfToken'];
+        $cookies = [FrontendAuthorization::SESSION_COOKIE => $matches[1]];
+        self::assertSame(401, $this->app->handle($this->request('POST', '/api/transaction-options/category', ['label' => 'Pets'], $cookies, $csrf))->getStatusCode());
+        $this->app->handle($this->request('POST', '/api/auth/register', [
+            'name' => 'Maria', 'email' => 'maria@example.com', 'password' => 'senha-segura', 'confirmPassword' => 'senha-segura', 'acceptTerms' => true,
+        ], $cookies, $csrf));
+        $login = $this->app->handle($this->request('POST', '/api/auth/login', ['email' => 'maria@example.com', 'password' => 'senha-segura'], $cookies, $csrf));
+        preg_match('/family_auth=([0-9a-f]{64})/', $login->getHeaderLine('Set-Cookie'), $authCookie);
+        $cookies[FrontendAuthorization::AUTH_COOKIE] = $authCookie[1];
+        $category = $this->app->handle($this->request('POST', '/api/transaction-options/category', ['label' => 'Pets'], $cookies, $csrf));
+        self::assertSame(200, $category->getStatusCode());
+        $account = $this->app->handle($this->request('POST', '/api/transaction-options/account', ['label' => 'Aluguel'], $cookies, $csrf));
+        self::assertSame('Aluguel', $this->json($account)['label']);
+        $list = $this->json($this->app->handle($this->request('GET', '/api/transactions', [], $cookies, $csrf)));
+        self::assertContains($this->json($category), $list['categories']);
+        self::assertContains($this->json($account), $list['accounts']);
+    }
+
+    public function testAccountsCanBeManaged(): void
+    {
+        $session = $this->app->handle($this->request('GET', '/api/session'));
+        preg_match('/family_session=([0-9a-f]{64})/', $session->getHeaderLine('Set-Cookie'), $matches);
+        $csrf = $this->json($session)['csrfToken'];
+        $cookies = [FrontendAuthorization::SESSION_COOKIE => $matches[1]];
+        $this->app->handle($this->request('POST', '/api/auth/register', [
+            'name' => 'Maria', 'email' => 'maria@example.com', 'password' => 'senha-segura', 'confirmPassword' => 'senha-segura', 'acceptTerms' => true,
+        ], $cookies, $csrf));
+        $login = $this->app->handle($this->request('POST', '/api/auth/login', ['email' => 'maria@example.com', 'password' => 'senha-segura'], $cookies, $csrf));
+        preg_match('/family_auth=([0-9a-f]{64})/', $login->getHeaderLine('Set-Cookie'), $authCookie);
+        $cookies[FrontendAuthorization::AUTH_COOKIE] = $authCookie[1];
+        $data = ['label' => 'Aluguel', 'amountCents' => 90000, 'dueDate' => '2026-12-05', 'category' => 'housing', 'paid' => true];
+        $created = $this->app->handle($this->request('POST', '/api/accounts', $data, $cookies, $csrf));
+        self::assertSame(201, $created->getStatusCode());
+        $id = $this->json($created)['id'];
+        $updated = $this->app->handle($this->request('PUT', '/api/accounts/' . $id, array_merge($data, ['label' => 'Aluguel novo']), $cookies, $csrf));
+        self::assertSame('Aluguel novo', $this->json($updated)['label']);
+        self::assertCount(1, $this->json($this->app->handle($this->request('GET', '/api/accounts', [], $cookies, $csrf)))['accounts']);
+        self::assertSame(200, $this->app->handle($this->request('DELETE', '/api/accounts/' . $id, [], $cookies, $csrf))->getStatusCode());
     }
 
     private function request(string $method, string $path, array $data = [], array $cookies = [], ?string $token = null): ServerRequestInterface

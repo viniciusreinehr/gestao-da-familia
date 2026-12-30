@@ -50,8 +50,8 @@ final readonly class SmtpMailDelivery implements MailDelivery
         $message = (new Email())
             ->from($this->config->mailFrom)
             ->to($email)
-            ->subject('Recupere sua senha — Gestão da Família')
-            ->text("Você solicitou a recuperação da sua senha na Gestão da Família.\n\nAbra este link para escolher uma nova senha: {$link}\n\nO link expira em 30 minutos e só pode ser usado uma vez. Se você não solicitou esta recuperação, ignore este e-mail.");
+            ->subject('Recupere sua senha — Rumo da Casa')
+            ->text("Você solicitou a recuperação da sua senha no Rumo da Casa.\n\nAbra este link para escolher uma nova senha: {$link}\n\nO link expira em 30 minutos e só pode ser usado uma vez. Se você não solicitou esta recuperação, ignore este e-mail.");
 
         try {
             (new Mailer(Transport::fromDsn($dsn)))->send($message);

@@ -5,14 +5,30 @@ import type { DashboardAccount, DashboardData } from '../api';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
 
-const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
-
 const statuses: Record<DashboardAccount['status'], { label: string; icon: IconName; color: string }> = {
+  pending: { label: 'Sem vencimento', icon: 'calendar', color: 'bg-page text-muted' },
   paid: { label: 'Pago', icon: 'check', color: 'bg-[#eaf6ef] text-[#146447]' },
   due_today: { label: 'Vence hoje', icon: 'clock', color: 'bg-[#fff1e3] text-[#8a4a11]' },
-  due_soon: { label: 'Vence em 3 dias', icon: 'calendar', color: 'bg-[#edf4f6] text-[#24616b]' },
+  due_soon: { label: 'A vencer', icon: 'calendar', color: 'bg-[#edf4f6] text-[#24616b]' },
   overdue: { label: 'Em atraso', icon: 'alert', color: 'bg-[#fbecec] text-[#a33232]' },
 };
+
+function currentMonth(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
+  return `${parts.find((part) => part.type === 'year')!.value}-${parts.find((part) => part.type === 'month')!.value}`;
+}
+
+function validMonth(value: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && Number(value.slice(0, 4)) > 0;
+}
+
+function statusLabel(account: DashboardAccount, future = false): string {
+  if (future && account.status !== 'paid') return account.dueDate ? `Prevista · ${account.dueDate.slice(8, 10)}/${account.dueDate.slice(5, 7)}` : 'Prevista';
+  if (account.status !== 'due_soon' || !account.dueDate) return statuses[account.status].label;
+  const today = Date.parse(`${currentMonth()}-${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', day: '2-digit' }).format(new Date())}T00:00:00Z`);
+  const days = Math.round((Date.parse(`${account.dueDate}T00:00:00Z`) - today) / 86400000);
+  return days === 1 ? 'Vence em 1 dia' : days > 1 ? `Vence em ${days} dias` : statuses[account.status].label;
+}
 
 function periodLabel(period: string, short = false): string {
   return new Intl.DateTimeFormat('pt-BR', short ? { month: 'short', timeZone: 'UTC' } : { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -35,12 +51,13 @@ export function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [unauthorized, setUnauthorized] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [period, setPeriod] = useState('2026-12');
+  const [period, setPeriod] = useState(currentMonth);
+  const [monthInput, setMonthInput] = useState(period);
 
   useEffect(() => {
     let active = true;
     setError(null); setUnauthorized(false); setData(null);
-    getDashboard(period === '2026-12' ? undefined : period).then(
+    getDashboard(period === currentMonth() ? undefined : period).then(
       (result) => { if (active) setData(result); },
       (reason: unknown) => {
         if (active) {
@@ -61,10 +78,11 @@ export function Dashboard() {
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative">
-          <Icon name="calendar" className="pointer-events-none absolute left-3 top-3.5 size-5 text-muted" />
-          <select aria-label="Mês do resumo" value={period} onChange={(event) => setPeriod(event.target.value)} className="min-h-12 w-full appearance-none rounded-xl border border-line bg-white py-3 pl-10 pr-8 text-sm font-semibold capitalize text-ink sm:w-auto">
-            {months.map((month) => <option key={month} value={month}>{periodLabel(month)}</option>)}
-          </select>
+          <label htmlFor="summary-month" className="mb-1 block text-xs font-semibold text-muted">Mês e ano</label>
+          <input id="summary-month" aria-label="Mês do resumo" type="month" lang="pt-BR" min="0001-01" max="9999-12" value={monthInput}
+            onChange={(event) => { setMonthInput(event.target.value); if (validMonth(event.target.value)) setPeriod(event.target.value); }}
+            onBlur={() => { if (!validMonth(monthInput)) setMonthInput(period); }}
+            title={periodLabel(period)} className="min-h-12 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-ink sm:w-48" />
         </div>
         <Link to="/lancamentos" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand-dark"><Icon name="plus" />Novo lançamento</Link>
       </div>
@@ -74,12 +92,14 @@ export function Dashboard() {
       {unauthorized ? <a className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-brand px-4 font-semibold text-white" href="/login">Entrar na sua conta</a>
         : <button className="mt-4 min-h-12 rounded-xl bg-brand px-4 font-semibold text-white" onClick={() => setAttempt((value) => value + 1)} type="button">Tentar novamente</button>}
     </section> : !data ? <p role="status" className="rounded-2xl border border-line bg-white p-6 text-sm text-muted">Carregando informações...</p> : <>
-      <div className="mb-4 flex flex-wrap items-center gap-3"><span className="rounded-full bg-[#eaf6ef] px-3 py-1 text-xs font-semibold text-[#146447]">Dados de demonstração</span><span className="text-xs text-muted">Informações mockadas enviadas pela API.</span></div>
+      <div className="mb-4 flex flex-wrap items-center gap-3"><span className="rounded-full bg-[#eaf6ef] px-3 py-1 text-xs font-semibold text-[#146447]">{data.isFuture ? 'Previsão do mês' : 'Valores efetivados'}</span><span className="text-xs text-muted">{data.isFuture ? 'Inclui lançamentos previstos e contas ainda não pagas.' : 'Com base nos seus lançamentos e contas pagas.'}</span></div>
+      {data.accounts.some((account) => account.status === 'paid' && account.amount === null) && <p className="mb-4 text-xs text-muted">Algumas contas pagas não têm valor informado e não entram nos totais.</p>}
       <div className="mb-7 grid gap-4 sm:grid-cols-3">
         <Metric title="O que entrou" value={data.income} currency={data.currency} icon="down" />
         <Metric title="O que saiu" value={data.expenses} currency={data.currency} icon="up" />
         <Metric title="Sobra do mês" value={data.balance} currency={data.currency} icon="wallet" featured />
       </div>
+      <p className="mb-7 text-sm text-muted">Efetivado: entradas {money(data.effectiveIncome, data.currency)} · saídas {money(data.effectiveExpenses, data.currency)}. Previsto: entradas {money(data.plannedIncome, data.currency)} · saídas {money(data.plannedExpenses, data.currency)}.{!data.isFuture && (data.plannedIncome || data.plannedExpenses) ? ` Sobra prevista: ${money(data.effectiveBalance + data.plannedBalance, data.currency)}.` : ''}</p>
       <div className="grid items-start gap-6 xl:grid-cols-[1.15fr_0.85fr]">
         <section aria-labelledby="accounts-heading" className="rounded-2xl border border-line bg-white p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3"><h2 id="accounts-heading" className="text-lg font-bold text-ink">Contas da casa</h2><Link to="/contas" className="inline-flex min-h-12 items-center gap-1 text-sm font-semibold text-brand">Ver todas<Icon name="arrow" className="size-4" /></Link></div>
@@ -88,13 +108,13 @@ export function Dashboard() {
               const status = statuses[account.status];
               return <li key={account.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0">
                 <div className="flex min-w-0 items-center gap-3"><span className="rounded-xl bg-page p-2 text-brand"><Icon name="bills" /></span><div><p className="text-sm font-semibold text-ink">{account.name}</p><p className="mt-1 text-xs text-muted">{account.category}</p></div></div>
-                <div className="ml-auto text-right"><p className="text-sm font-bold tabular-nums text-ink">{money(account.amount, data.currency)}</p><span className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${status.color}`}><Icon name={status.icon} className="size-3.5" />{status.label}</span></div>
+                <div className="ml-auto text-right"><p className="text-sm font-bold tabular-nums text-ink">{account.amount === null ? 'Não informado' : money(account.amount, data.currency)}</p><span className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${status.color}`}><Icon name={status.icon} className="size-3.5" />{statusLabel(account, data.isFuture)}</span></div>
               </li>;
             })}
-          </ul> : <p className="text-sm text-muted">Você ainda não tem contas cadastradas.</p>}
+          </ul> : <p className="text-sm text-muted">Nenhuma conta para este mês.</p>}
         </section>
         <section aria-labelledby="evolution-heading" className="rounded-2xl border border-line bg-white p-5 sm:p-6">
-          <div className="mb-5 flex items-center justify-between gap-3"><div><h2 id="evolution-heading" className="text-lg font-bold text-ink">Evolução mensal</h2><p className="mt-1 text-xs text-muted">Últimos meses</p></div><Link to="/evolucao" className="inline-flex min-h-12 items-center gap-1 text-sm font-semibold text-brand">Ver evolução<Icon name="arrow" className="size-4" /></Link></div>
+          <div className="mb-5 flex items-center justify-between gap-3"><div><h2 id="evolution-heading" className="text-lg font-bold text-ink">Evolução mensal</h2><p className="mt-1 text-xs text-muted">{data.isFuture ? 'Meses até o período selecionado' : 'Últimos meses'}</p></div><Link to="/evolucao" className="inline-flex min-h-12 items-center gap-1 text-sm font-semibold text-brand">Ver evolução<Icon name="arrow" className="size-4" /></Link></div>
           {data.evolution.length ? <figure>
             <div className="mb-5 flex flex-wrap gap-4 text-xs text-muted"><span className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-brand" />Entradas</span><span className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-[#2a7b88]" />Saídas</span></div>
             <div aria-hidden="true" className="grid h-36 grid-cols-6 items-end gap-2 border-b border-line sm:gap-3">
@@ -105,7 +125,7 @@ export function Dashboard() {
             </div>
             <table className="sr-only"><caption>Entradas e saídas por mês</caption><thead><tr><th scope="col">Mês</th><th scope="col">Entradas</th><th scope="col">Saídas</th></tr></thead><tbody>{data.evolution.map((month) => <tr key={month.period}><th scope="row">{periodLabel(month.period)}</th><td>{money(month.income, data.currency)}</td><td>{money(month.expenses, data.currency)}</td></tr>)}</tbody></table>
           </figure> : <p className="text-sm text-muted">Nenhum lançamento ainda.</p>}
-          <p className="mt-5 text-xs leading-5 text-muted">Cada registro ajuda a enxergar o próximo passo.</p>
+          <p className="mt-5 text-xs leading-5 text-muted">{data.evolution.some((month) => month.income || month.expenses) ? (data.isFuture ? 'Meses futuros incluem valores previstos.' : 'Cada registro ajuda a enxergar o próximo passo.') : data.isFuture ? 'Nenhum lançamento no período exibido.' : 'Nenhum lançamento nos últimos seis meses.'}</p>
         </section>
       </div>
       <p className="mt-7 text-center text-xs leading-5 text-muted">Gratuito para organizar as contas da sua família. Você não precisa conectar sua conta bancária.</p>

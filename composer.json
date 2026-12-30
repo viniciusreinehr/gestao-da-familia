@@ -1,10 +1,11 @@
 {
-    "name": "viniciusreinehr/gestao-da-familia",
+    "name": "viniciusreinehr/rumodacasa",
     "description": "Gestão financeira da família",
     "type": "project",
     "license": "proprietary",
     "require": {
         "php": "^8.5",
+        "ext-mbstring": "*",
         "ext-openssl": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",

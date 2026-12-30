@@ -27,7 +27,7 @@ export function Register() {
     } finally { setBusy(false); }
   }
 
-  return <AuthLayout title="Um passo de cada vez, vocês cuidam das contas da casa.">
+  return <AuthLayout title="Um passo de cada vez, vocês cuidam das contas da casa." showTrust>
     <Card title="Crie sua conta" subtitle="Comece a organizar as contas da família, gratuitamente." onSubmit={message ? undefined : submit}>
       {message ? <div className="space-y-5"><Alert success>{message}</Alert><Link className="auth-button" to="/login">Ir para o login</Link></div> : <>
         {error && <Alert>{error}</Alert>}

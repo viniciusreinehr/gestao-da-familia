@@ -1,10 +1,12 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { Shell } from './components/Shell';
 import { ComingSoon } from './pages/ComingSoon';
+import { Accounts } from './pages/Accounts';
 import { Dashboard } from './pages/Dashboard';
 import { Transactions } from './pages/Transactions';
+import { Statement } from './pages/Statement';
 import { ForgotPassword } from './pages/auth/ForgotPassword';
 import { Login } from './pages/auth/Login';
 import { Policy } from './pages/auth/Policy';
@@ -27,14 +29,23 @@ function Public({ children }: { children: ReactNode }) {
   return children;
 }
 
+function TransactionRoute() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const raw = params.get('editar');
+  const id = raw && /^\d+$/.test(raw) ? Number(raw) : undefined;
+  return <Transactions editingId={id} onCancelEdit={() => navigate('/extrato')} onSaved={() => navigate('/extrato')} />;
+}
+
 export function App() {
   return (
     <AuthProvider>
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Private><Shell><Dashboard /></Shell></Private>} />
-        <Route path="/lancamentos" element={<Private><Shell><Transactions /></Shell></Private>} />
-        <Route path="/contas" element={<Private><Shell><ComingSoon title="Contas e Categorias" /></Shell></Private>} />
+        <Route path="/lancamentos" element={<Private><Shell><TransactionRoute /></Shell></Private>} />
+        <Route path="/extrato" element={<Private><Shell><Statement /></Shell></Private>} />
+        <Route path="/contas" element={<Private><Shell><Accounts /></Shell></Private>} />
         <Route path="/evolucao" element={<Private><Shell><ComingSoon title="Evolução Mensal" /></Shell></Private>} />
         <Route path="/login" element={<Public><Login /></Public>} />
         <Route path="/cadastro" element={<Public><Register /></Public>} />

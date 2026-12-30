@@ -1,10 +1,17 @@
 export interface DashboardData {
   balance: number;
+  effectiveIncome: number;
+  effectiveExpenses: number;
+  effectiveBalance: number;
+  plannedIncome: number;
+  plannedExpenses: number;
+  plannedBalance: number;
+  isFuture: boolean;
   income: number;
   expenses: number;
   currency: string;
   period: string;
-  source: 'mock';
+  source: 'real';
   accounts: DashboardAccount[];
   evolution: DashboardMonth[];
 }
@@ -13,9 +20,9 @@ export interface DashboardAccount {
   id: string;
   name: string;
   category: string;
-  amount: number;
-  status: 'paid' | 'due_today' | 'due_soon' | 'overdue';
-  dueDate: string;
+  amount: number | null;
+  status: 'pending' | 'paid' | 'due_today' | 'due_soon' | 'overdue';
+  dueDate: string | null;
 }
 
 export interface DashboardMonth {
@@ -23,6 +30,12 @@ export interface DashboardMonth {
   income: number;
   expenses: number;
   balance: number;
+  effectiveIncome: number;
+  effectiveExpenses: number;
+  effectiveBalance: number;
+  plannedIncome: number;
+  plannedExpenses: number;
+  plannedBalance: number;
 }
 
 export interface User {
@@ -35,6 +48,20 @@ export interface Category {
   label: string;
 }
 
+export interface AccountInput {
+  label: string;
+  amountCents: number | null;
+  dueDate: string | null;
+  category: string | null;
+  paid: boolean;
+  paidAt?: string | null;
+}
+
+export interface Account extends AccountInput {
+  id: string;
+  status: 'pending' | 'paid' | 'due_today' | 'due_soon' | 'overdue';
+}
+
 export interface TransactionInput {
   kind: 'income' | 'expense';
   amountCents: number;
@@ -42,6 +69,7 @@ export interface TransactionInput {
   category: string;
   date: string;
   account: string | null;
+  accountId?: string | null;
 }
 
 export interface Transaction extends TransactionInput {
@@ -180,16 +208,60 @@ function isTransaction(value: unknown): value is Transaction {
     && (value.kind === 'income' || value.kind === 'expense') && isNumber(value.amountCents) && Number.isInteger(value.amountCents) && value.amountCents > 0 && value.amountCents <= 999999999
     && typeof value.description === 'string' && typeof value.category === 'string'
     && isDate(value.date)
-    && (value.account === null || typeof value.account === 'string');
+    && (value.account === null || typeof value.account === 'string')
+    && (value.accountId === undefined || value.accountId === null || typeof value.accountId === 'string');
 }
 
-export async function getTransactions(): Promise<{ transactions: Transaction[]; categories: Category[] }> {
+function isOption(value: unknown): value is Category {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.label === 'string';
+}
+
+function isManagedAccount(value: unknown): value is Account {
+  return isOption(value) && 'amountCents' in value && (value.amountCents === null || (isNumber(value.amountCents) && Number.isInteger(value.amountCents)))
+    && 'dueDate' in value && (value.dueDate === null || isDate(value.dueDate))
+    && 'category' in value && (value.category === null || typeof value.category === 'string')
+    && 'paid' in value && typeof value.paid === 'boolean'
+    && (!('paidAt' in value) || value.paidAt === null || isDate(value.paidAt))
+    && 'status' in value && typeof value.status === 'string' && ['pending', 'paid', 'due_today', 'due_soon', 'overdue'].includes(value.status);
+}
+
+export async function getAccounts(): Promise<{ accounts: Account[]; categories: Category[] }> {
+  const result = await authorized('/api/accounts');
+  if (!isRecord(result) || !Array.isArray(result.accounts) || !result.accounts.every(isManagedAccount)
+    || !Array.isArray(result.categories) || !result.categories.every(isOption)) throw new Error('A API não retornou as contas válidas.');
+  return { accounts: result.accounts, categories: result.categories };
+}
+
+export async function createAccount(data: AccountInput): Promise<Account> {
+  const result = await authorized('/api/accounts', data);
+  if (!isManagedAccount(result)) throw new Error('A API não retornou uma conta válida.');
+  return result;
+}
+
+export async function updateAccount(id: string, data: AccountInput): Promise<Account> {
+  const result = await authorized(`/api/accounts/${encodeURIComponent(id)}`, data, 'PUT');
+  if (!isManagedAccount(result)) throw new Error('A API não retornou uma conta válida.');
+  return result;
+}
+
+export async function deleteAccount(id: string): Promise<void> {
+  await authorized(`/api/accounts/${encodeURIComponent(id)}`, undefined, 'DELETE');
+}
+
+export async function getTransactions(): Promise<{ transactions: Transaction[]; categories: Category[]; accounts: Category[] }> {
   const result = await authorized('/api/transactions');
   if (!isRecord(result) || !Array.isArray(result.transactions) || !result.transactions.every(isTransaction)
-    || !Array.isArray(result.categories) || !result.categories.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string')) {
+    || !Array.isArray(result.categories) || !result.categories.every(isOption)
+    || !Array.isArray(result.accounts) || !result.accounts.every(isOption)) {
     throw new Error('A API não retornou os lançamentos válidos.');
   }
-  return { transactions: result.transactions, categories: result.categories };
+  return { transactions: result.transactions, categories: result.categories, accounts: result.accounts };
+}
+
+export async function createTransactionOption(kind: 'category' | 'account', label: string): Promise<Category> {
+  const result = await authorized(`/api/transaction-options/${kind}`, { label });
+  if (!isOption(result)) throw new Error('A API não retornou uma opção válida.');
+  return result;
 }
 
 async function transaction(value: unknown): Promise<Transaction> {
@@ -219,22 +291,27 @@ function isPeriod(value: unknown): value is string {
 
 function isAccount(value: unknown): value is DashboardAccount {
   return isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string'
-    && typeof value.category === 'string' && isNumber(value.amount)
-    && typeof value.status === 'string' && ['paid', 'due_today', 'due_soon', 'overdue'].includes(value.status)
-    && typeof value.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.dueDate);
+    && typeof value.category === 'string' && (value.amount === null || isNumber(value.amount))
+    && typeof value.status === 'string' && ['pending', 'paid', 'due_today', 'due_soon', 'overdue'].includes(value.status)
+    && (value.dueDate === null || isDate(value.dueDate));
 }
 
 function isMonth(value: unknown): value is DashboardMonth {
-  return isRecord(value) && isPeriod(value.period) && isNumber(value.income) && isNumber(value.expenses) && isNumber(value.balance);
+  return isRecord(value) && isPeriod(value.period) && isNumber(value.income) && isNumber(value.expenses) && isNumber(value.balance)
+    && isNumber(value.effectiveIncome) && isNumber(value.effectiveExpenses) && isNumber(value.effectiveBalance)
+    && isNumber(value.plannedIncome) && isNumber(value.plannedExpenses) && isNumber(value.plannedBalance);
 }
 
 function isDashboardData(value: unknown): value is DashboardData {
   return typeof value === 'object' && value !== null
     && 'balance' in value && isNumber(value.balance)
+    && 'effectiveIncome' in value && isNumber(value.effectiveIncome) && 'effectiveExpenses' in value && isNumber(value.effectiveExpenses) && 'effectiveBalance' in value && isNumber(value.effectiveBalance)
+    && 'plannedIncome' in value && isNumber(value.plannedIncome) && 'plannedExpenses' in value && isNumber(value.plannedExpenses) && 'plannedBalance' in value && isNumber(value.plannedBalance)
+    && 'isFuture' in value && typeof value.isFuture === 'boolean'
     && 'income' in value && isNumber(value.income) && 'expenses' in value && isNumber(value.expenses)
     && 'currency' in value && typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency)
     && 'period' in value && isPeriod(value.period)
-    && 'source' in value && value.source === 'mock'
+    && 'source' in value && value.source === 'real'
     && 'accounts' in value && Array.isArray(value.accounts) && value.accounts.every(isAccount)
     && 'evolution' in value && Array.isArray(value.evolution) && value.evolution.every(isMonth);
 }

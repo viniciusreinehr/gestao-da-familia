@@ -68,8 +68,9 @@ final class Application
                 return $isNew ? $response->withHeader('Set-Cookie', $authorization->sessionCookie($session)) : $response;
             });
 
-            $group->get('/dashboard', static function (Request $request, Response $response) use ($auth, $authorization): Response {
-                if ($auth->current($authorization->authToken($request)) === null) {
+            $group->get('/dashboard', static function (Request $request, Response $response) use ($auth, $authorization, $transactions): Response {
+                $user = $auth->current($authorization->authToken($request));
+                if ($user === null) {
                     throw new ApiException(401, 'Entre na sua conta para acessar o dashboard.');
                 }
 
@@ -80,7 +81,7 @@ final class Application
                     throw new ApiException(422, 'Selecione um mês disponível.', ['period' => 'Mês indisponível.']);
                 }
 
-                return self::json($response, DashboardData::forPeriod($period));
+                return self::json($response, DashboardData::forPeriod($transactions, $user['id'], $period));
             });
 
             $group->post('/auth/register', static function (Request $request, Response $response) use ($auth): Response {
@@ -121,6 +122,28 @@ final class Application
 
             $group->get('/transactions', static function (Request $request, Response $response) use ($auth, $authorization, $transactions): Response {
                 return self::json($response, $transactions->list(self::user($request, $auth, $authorization)['id']));
+            });
+
+            $group->post('/transaction-options/{kind:category|account}', static function (Request $request, Response $response, array $args) use ($auth, $authorization, $transactions): Response {
+                return self::json($response, $transactions->createOption(self::user($request, $auth, $authorization)['id'], $args['kind'], self::data($request)));
+            });
+
+            $group->get('/accounts', static function (Request $request, Response $response) use ($auth, $authorization, $transactions): Response {
+                return self::json($response, $transactions->accounts(self::user($request, $auth, $authorization)['id']));
+            });
+
+            $group->post('/accounts', static function (Request $request, Response $response) use ($auth, $authorization, $transactions): Response {
+                return self::json($response->withStatus(201), $transactions->createAccount(self::user($request, $auth, $authorization)['id'], self::data($request)));
+            });
+
+            $group->put('/accounts/{id:[a-zA-Z0-9_]+}', static function (Request $request, Response $response, array $args) use ($auth, $authorization, $transactions): Response {
+                return self::json($response, $transactions->updateAccount(self::user($request, $auth, $authorization)['id'], $args['id'], self::data($request)));
+            });
+
+            $group->delete('/accounts/{id:[a-zA-Z0-9_]+}', static function (Request $request, Response $response, array $args) use ($auth, $authorization, $transactions): Response {
+                $transactions->deleteAccount(self::user($request, $auth, $authorization)['id'], $args['id']);
+
+                return self::json($response, ['message' => 'Conta excluída.']);
             });
 
             $group->post('/transactions', static function (Request $request, Response $response) use ($auth, $authorization, $transactions): Response {
@@ -191,7 +214,7 @@ final class Application
     {
         $user = $auth->current($authorization->authToken($request));
 
-        if ($user === null) throw new ApiException(401, 'Entre na sua conta para acessar os lançamentos.');
+        if ($user === null) throw new ApiException(401, 'Entre na sua conta para continuar.');
 
         return $user;
     }

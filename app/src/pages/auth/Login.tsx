@@ -30,8 +30,8 @@ export function Login() {
     } finally { setBusy(false); }
   }
 
-  return <AuthLayout title="Organize as contas da casa, no seu ritmo.">
-    <Card title="Entre na sua conta" subtitle="Bem-vindo de volta à Gestão da Família." onSubmit={submit}>
+  return <AuthLayout title="Organize as contas da casa, no seu ritmo." showTrust>
+    <Card title="Entre na sua conta" subtitle="Bem-vindo de volta ao Rumo da Casa." onSubmit={submit}>
       {error && <Alert>{error}</Alert>}
       <Field id="email" label="E-mail" type="email" autoComplete="email" placeholder="voce@exemplo.com" value={email} onChange={setEmail} error={errors.email} />
       <div>

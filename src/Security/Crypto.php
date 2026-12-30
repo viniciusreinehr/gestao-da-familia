@@ -74,6 +74,11 @@ final readonly class Crypto
         return $plaintext;
     }
 
+    public function lookup(string $value, string $context): string
+    {
+        return hash_hmac('sha256', $this->associatedData($context) . ':' . $value, $this->key, true);
+    }
+
     private function associatedData(string $context): string
     {
         if ($context === '') {

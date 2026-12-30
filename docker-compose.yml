@@ -1,3 +1,5 @@
+name: gestao-da-familia
+
 services:
   php:
     build: .

@@ -13,7 +13,7 @@ vi.mock('../api', async (importOriginal) => ({
 afterEach(() => vi.resetAllMocks());
 
 describe('Dashboard', () => {
-  it('exibe os dados mockados recebidos da API', async () => {
+  it('exibe os dados reais recebidos da API', async () => {
     vi.mocked(getDashboard).mockResolvedValue(dashboardData);
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
 
@@ -24,6 +24,8 @@ describe('Dashboard', () => {
     expect(screen.getByRole('heading', { name: 'Resumo Familiar' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Contas da casa' })).toBeInTheDocument();
     expect(screen.getByText('Vence hoje')).toBeInTheDocument();
+    expect(screen.getByText('Valores efetivados')).toBeInTheDocument();
+    expect(screen.queryByText(/demonstração/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Novo lançamento' })).toHaveAttribute('href', '/lancamentos');
     expect(screen.getByRole('link', { name: 'Ver evolução' })).toHaveAttribute('href', '/evolucao');
     expect(screen.getByRole('table', { name: 'Entradas e saídas por mês' })).toBeInTheDocument();
@@ -45,9 +47,36 @@ describe('Dashboard', () => {
       .mockResolvedValueOnce({ ...dashboardData, period: '2026-11', balance: 1100, accounts: [], evolution: [] });
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
     await screen.findByText(/1\.430,00/);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Mês do resumo' }), { target: { value: '2026-11' } });
+    const input = screen.getByLabelText('Mês do resumo');
+    expect(input).toHaveAttribute('type', 'month');
+    fireEvent.change(input, { target: { value: '2026-11' } });
     expect(await screen.findByText(/1\.100,00/)).toBeInTheDocument();
     expect(getDashboard).toHaveBeenLastCalledWith('2026-11');
-    expect(screen.getByText('Você ainda não tem contas cadastradas.')).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma conta para este mês.')).toBeInTheDocument();
+  });
+
+  it('permite selecionar um mês futuro e mostra a previsão separada', async () => {
+    vi.mocked(getDashboard).mockResolvedValueOnce(dashboardData)
+      .mockResolvedValueOnce({ ...dashboardData, isFuture: true, income: 500, expenses: 200, balance: 300, effectiveIncome: 0, effectiveExpenses: 0, effectiveBalance: 0, plannedIncome: 500, plannedExpenses: 200, plannedBalance: 300 });
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    await screen.findByText(/1\.430,00/);
+    const input = screen.getByLabelText('Mês do resumo') as HTMLInputElement;
+    const future = `${Number(input.value.slice(0, 4)) + 3}-02`;
+    fireEvent.change(input, { target: { value: future } });
+    expect(await screen.findByText('Previsão do mês')).toBeInTheDocument();
+    expect(getDashboard).toHaveBeenLastCalledWith(future);
+    expect(screen.getByText(/Previsto: entradas/)).toBeInTheDocument();
+  });
+
+  it('não consulta a API ao limpar o campo e restaura o mês válido ao sair', async () => {
+    vi.mocked(getDashboard).mockResolvedValue(dashboardData);
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    await screen.findByText(/1\.430,00/);
+    const input = screen.getByLabelText('Mês do resumo') as HTMLInputElement;
+    const current = input.value;
+    fireEvent.change(input, { target: { value: '' } });
+    expect(getDashboard).toHaveBeenCalledTimes(1);
+    fireEvent.blur(input);
+    expect(input).toHaveValue(current);
   });
 });

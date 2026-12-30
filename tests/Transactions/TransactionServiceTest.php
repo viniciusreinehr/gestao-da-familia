@@ -63,6 +63,43 @@ final class TransactionServiceTest extends TestCase
         }
     }
 
+    public function testCustomOptionsAreEncryptedScopedAndReusable(): void
+    {
+        $category = $this->service->createOption(1, 'category', ['label' => 'Pets']);
+        $account = $this->service->createOption(1, 'account', ['label' => 'Conta da família']);
+        self::assertStringStartsWith('cat_', $category['id']);
+        self::assertStringStartsWith('acc_', $account['id']);
+        self::assertStringNotContainsString('Pets', $this->repository->options[0]['encrypted_label']);
+        self::assertSame($category, $this->service->createOption(1, 'category', ['label' => ' pets ']));
+        self::assertSame('food', $this->service->createOption(1, 'category', ['label' => 'ALIMENTAÇÃO'])['id']);
+        self::assertSame([], $this->service->list(2)['accounts']);
+        $item = $this->service->create(1, array_merge($this->data(), ['category' => $category['id'], 'accountId' => $account['id'], 'account' => null]));
+        self::assertSame('Conta da família', $item['account']);
+        self::assertSame($account['id'], $item['accountId']);
+        try {
+            $this->service->create(2, array_merge($this->data(), ['category' => $category['id']]));
+            self::fail('Categoria de outro usuário aceita.');
+        } catch (ApiException $exception) {
+            self::assertSame(422, $exception->status);
+        }
+    }
+
+    public function testAccountManagementPreservesOptionsAndEncryptsDetails(): void
+    {
+        $account = $this->service->createAccount(1, ['label' => 'Aluguel', 'amountCents' => 90000, 'dueDate' => '2026-12-05', 'category' => 'housing', 'paid' => true]);
+        self::assertSame('paid', $account['status']);
+        self::assertNotNull($account['paidAt']);
+        self::assertSame('Aluguel', $this->service->list(1)['accounts'][0]['label']);
+        self::assertStringNotContainsString('90000', $this->repository->options[0]['encrypted_details']);
+        $updated = $this->service->updateAccount(1, $account['id'], ['label' => 'Aluguel novo', 'amountCents' => 95000, 'dueDate' => '2026-12-05', 'category' => 'housing', 'paid' => false]);
+        self::assertSame('Aluguel novo', $updated['label']);
+        self::assertSame(95000, $updated['amountCents']);
+        self::assertNull($updated['paidAt']);
+        self::assertSame([], $this->service->accounts(2)['accounts']);
+        $this->service->deleteAccount(1, $account['id']);
+        self::assertSame([], $this->service->accounts(1)['accounts']);
+    }
+
     private function data(): array
     {
         return ['kind' => 'expense', 'amountCents' => 12000, 'description' => 'Mercado da semana', 'category' => 'food', 'date' => '2026-12-29', 'account' => 'Aluguel'];

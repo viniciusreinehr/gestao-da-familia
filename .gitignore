@@ -3,6 +3,8 @@
 node_modules/
 /public/index.html
 /public/assets/
+/public/brand/
+/public/favicon.ico
 /.phpunit.cache/
 /coverage/
 *.tsbuildinfo

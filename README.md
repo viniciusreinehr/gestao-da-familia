@@ -1,6 +1,6 @@
-# Gestão da Família
+# Rumo da Casa
 
-Aplicação de gestão financeira familiar: back-end PHP 8.5, front-end React/TypeScript compilado com Vite e estilos Tailwind CSS. O banco é MySQL 5.7 e as tabelas são criadas por migrations. O dashboard inicial consome um dado demonstrativo enviado pela API e exige login.
+Aplicação de gestão financeira familiar: back-end PHP 8.5, front-end React/TypeScript compilado com Vite e estilos Tailwind CSS. O banco é MySQL 5.7 e as tabelas são criadas por migrations. O resumo usa os dados reais do usuário autenticado.
 
 ## Executar com Docker
 
@@ -27,9 +27,17 @@ Aplicação de gestão financeira familiar: back-end PHP 8.5, front-end React/Ty
 
 O serviço `frontend` instala dependências e gera `public/index.html` e `public/assets/`; depois termina, como esperado. O PHP continua servindo os arquivos compilados. A API está em `/api`; autenticação e dashboard exigem o banco e as migrations. `docker compose down` encerra os serviços; `docker compose down -v` também apaga o banco local. Se a imagem PHP mudou após uma falha de instalação, execute `docker compose up --build` novamente para reconstruí-la; não é necessário apagar os volumes.
 
+O nome interno do projeto Docker permanece `gestao-da-familia` para manter os volumes existentes após renomear a pasta. Não altere esse nome se quiser continuar usando o banco local atual.
+
 Para testar o fluxo: abra `/cadastro`, crie uma conta e entre em `/login`. Para recuperação, use `/esqueci-minha-senha`; em desenvolvimento o Mailpit recebe os e-mails em `http://localhost:8025`. O link recebido abre `/recuperar-senha` e expira em 30 minutos. Em produção configure `MAILER_DSN` com SMTP real e `MAIL_FROM` com um remetente autorizado.
 
-Em `/lancamentos`, registre entradas e saídas, edite ou exclua lançamentos e desfaça a última exclusão. Os valores são guardados em centavos e os detalhes são criptografados no banco. O dashboard continua com dados demonstrativos.
+Em `/lancamentos`, registre entradas e saídas, edite ou exclua lançamentos e desfaça a última exclusão. Os valores são guardados em centavos e os detalhes são criptografados no banco. O resumo soma lançamentos efetivados e contas pagas, sem duplicar pagamentos vinculados.
+
+O campo de mês e ano do resumo permite consultar qualquer período. Meses futuros mostram uma previsão com lançamentos datados e contas ainda não pagas; o mês atual separa valores efetivados e previstos.
+
+Em `/contas`, cadastre e gerencie contas da casa com categoria, valor, vencimento e estado pago. A aba Categorias permite consultar e cadastrar categorias; as contas cadastradas também ficam disponíveis no lançamento.
+
+Em `/extrato`, consulte lançamentos rápidos e contas efetivadas. A tela `/lancamentos` fica dedicada ao formulário; edição e exclusão dos lançamentos podem ser feitas no extrato.
 
 ### Conectar no DBeaver
 

@@ -8,6 +8,7 @@ import type { IconName } from './Icon';
 const links: { to: string; label: string; icon: IconName }[] = [
   { to: '/dashboard', label: 'Resumo', icon: 'home' },
   { to: '/lancamentos', label: 'Lançar', icon: 'plus' },
+  { to: '/extrato', label: 'Extrato', icon: 'statement' },
   { to: '/contas', label: 'Contas', icon: 'bills' },
   { to: '/evolucao', label: 'Evolução', icon: 'trend' },
 ];
@@ -18,7 +19,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const title = pathname === '/dashboard' ? 'Resumo Familiar' : links.find((link) => link.to === pathname)?.label ?? 'Gestão da Família';
+  const title = pathname === '/dashboard' ? 'Resumo Familiar' : links.find((link) => link.to === pathname)?.label ?? 'Rumo da Casa';
 
   async function leave() {
     setBusy(true); setError('');
@@ -33,9 +34,8 @@ export function Shell({ children }: { children: ReactNode }) {
   return <div className="min-h-screen bg-page">
     <a href="#conteudo" className="sr-only z-50 rounded-lg bg-brand p-3 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Pular para o conteúdo</a>
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-white px-5 py-7 lg:flex">
-      <Link to="/dashboard" className="mb-10 flex min-h-12 items-center gap-3 px-2" aria-label="Gestão da Família, resumo">
-        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand text-lg font-bold text-white">F</span>
-        <span className="text-sm font-bold text-ink">Gestão da Família</span>
+      <Link to="/dashboard" className="mb-10 flex min-h-12 items-center px-2" aria-label="Rumo da Casa, resumo">
+        <img src="/brand/logo-horizontal.svg" alt="" aria-hidden="true" className="h-11 w-44" />
       </Link>
       <nav aria-label="Menu principal" className="space-y-2">
         {links.map((link) => <NavLink key={link.to} to={link.to} className={({ isActive }) => `flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-semibold ${isActive ? 'bg-[#eaf6ef] text-brand' : 'text-muted hover:bg-page hover:text-ink'}`}>
@@ -48,7 +48,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-20 border-b border-line bg-white">
         <div className="mx-auto flex min-h-20 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Link to="/dashboard" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand font-bold text-white lg:hidden" aria-label="Gestão da Família, resumo">F</Link>
+            <Link to="/dashboard" className="flex size-10 shrink-0 items-center justify-center rounded-xl lg:hidden" aria-label="Rumo da Casa, resumo">
+              <img src="/brand/symbol.svg" alt="" aria-hidden="true" className="size-10" />
+            </Link>
             <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{title}</p><p className="hidden text-xs text-muted sm:block">Finanças em família</p></div>
           </div>
           <div className="flex min-w-0 items-center gap-3 sm:gap-5">
@@ -62,7 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </header>
       <main id="conteudo" className="mx-auto max-w-[1200px] px-4 pb-28 pt-7 sm:px-8 sm:pt-9 lg:pb-10">{children}</main>
     </div>
-    <nav aria-label="Menu móvel" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 lg:hidden">
+    <nav aria-label="Menu móvel" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 lg:hidden">
       {links.map((link) => <NavLink key={link.to} to={link.to} className={({ isActive }) => `flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-semibold ${isActive ? 'bg-[#eaf6ef] text-brand' : 'text-muted'}`}>
         <Icon name={link.icon} /><span>{link.label}</span>
       </NavLink>)}
