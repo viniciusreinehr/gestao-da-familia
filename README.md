@@ -35,7 +35,7 @@ Em `/lancamentos`, registre entradas e saídas, edite ou exclua lançamentos e d
 
 O campo de mês e ano do resumo permite consultar qualquer período. Meses futuros mostram uma previsão com lançamentos datados e contas ainda não pagas; o mês atual separa valores efetivados e previstos.
 
-Em `/contas`, cadastre e gerencie contas da casa com categoria, valor, vencimento e estado pago. A aba Categorias permite consultar e cadastrar categorias; as contas cadastradas também ficam disponíveis no lançamento.
+Em `/contas`, cadastre e gerencie contas da casa com categoria, valor previsto, vencimento e repetição mensal opcional. Selecione o mês e use **Efetivar valor** para registrar o valor real de cada mês sem alterar a previsão; é possível corrigir ou desfazer o pagamento. A aba Categorias permite consultar e cadastrar categorias; as contas cadastradas também ficam disponíveis no lançamento.
 
 Em `/extrato`, consulte lançamentos rápidos e contas efetivadas. A tela `/lancamentos` fica dedicada ao formulário; edição e exclusão dos lançamentos podem ser feitas no extrato.
 

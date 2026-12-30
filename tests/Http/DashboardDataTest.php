@@ -67,6 +67,27 @@ final class DashboardDataTest extends TestCase
         self::assertCount(2, $summary['accounts']);
     }
 
+    public function testMonthlyActualOverridesForecastAndRepeatsWithoutDoubleCounting(): void
+    {
+        $service = new TransactionService(new MemoryTransactionRepository(), new Crypto(str_repeat('a', 64)));
+        $account = $service->createAccount(1, ['label' => 'Energia', 'amountCents' => 15000, 'dueDate' => '2026-12-10', 'paid' => false, 'recurring' => true]);
+        $service->saveAccountPayment(1, $account['id'], '2026-12', ['amountCents' => 18500, 'paidAt' => '2026-12-15']);
+        $service->create(1, $this->transaction('expense', 12000, '2026-12-15', $account['id']));
+        $service->saveAccountPayment(1, $account['id'], '2027-01', ['amountCents' => 21000, 'paidAt' => '2027-01-10']);
+
+        $december = DashboardData::forPeriod($service, 1, '2026-12');
+        self::assertEquals(185, $december['expenses']);
+        self::assertEquals(0, $december['plannedExpenses']);
+        self::assertEquals(150, $december['accounts'][0]['forecastAmount']);
+        self::assertEquals(185, $december['accounts'][0]['amount']);
+        $january = DashboardData::forPeriod($service, 1, '2027-01');
+        self::assertEquals(210, $january['plannedExpenses'] + $january['effectiveExpenses']);
+        self::assertEquals('2027-01-10', $january['accounts'][0]['dueDate']);
+        $february = DashboardData::forPeriod($service, 1, '2027-02');
+        self::assertEquals(150, $february['plannedExpenses']);
+        self::assertSame('due_soon', $february['accounts'][0]['status']);
+    }
+
     private function transaction(string $kind, int $amount, string $date, ?string $account = null): array
     {
         return ['kind' => $kind, 'amountCents' => $amount, 'description' => 'Teste', 'category' => 'food', 'date' => $date, 'account' => null, 'accountId' => $account];

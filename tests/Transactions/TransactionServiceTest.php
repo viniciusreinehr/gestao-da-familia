@@ -100,6 +100,36 @@ final class TransactionServiceTest extends TestCase
         self::assertSame([], $this->service->accounts(1)['accounts']);
     }
 
+    public function testMonthlyPaymentsKeepTheForecastAndSeparateValues(): void
+    {
+        $account = $this->service->createAccount(1, ['label' => 'Energia', 'amountCents' => 15000, 'dueDate' => '2026-12-10', 'paid' => false]);
+        $this->service->saveAccountPayment(1, $account['id'], '2026-12', ['amountCents' => 18500, 'paidAt' => '2026-12-15']);
+        $this->service->saveAccountPayment(1, $account['id'], '2027-01', ['amountCents' => 21000, 'paidAt' => '2027-01-10']);
+        $saved = $this->service->accounts(1)['accounts'][0];
+        self::assertSame(15000, $saved['amountCents']);
+        self::assertSame(18500, $saved['payments']['2026-12']['amountCents']);
+        self::assertSame(21000, $saved['payments']['2027-01']['amountCents']);
+        self::assertTrue($saved['recurring']);
+        self::assertStringNotContainsString('18500', $this->repository->options[0]['encrypted_details']);
+        $this->service->deleteAccountPayment(1, $account['id'], '2026-12');
+        $saved = $this->service->accounts(1)['accounts'][0];
+        self::assertArrayNotHasKey('2026-12', $saved['payments']);
+        self::assertSame(21000, $saved['payments']['2027-01']['amountCents']);
+        try {
+            $this->service->saveAccountPayment(2, $account['id'], '2026-12', ['amountCents' => 100]);
+            self::fail('Outro usuário alterou o pagamento.');
+        } catch (ApiException $exception) {
+            self::assertSame(404, $exception->status);
+        }
+        try {
+            $this->service->saveAccountPayment(1, $account['id'], '2026-13', ['amountCents' => 0, 'paidAt' => '2026-02-30']);
+            self::fail('Pagamento inválido aceito.');
+        } catch (ApiException $exception) {
+            self::assertSame(422, $exception->status);
+            self::assertArrayHasKey('period', $exception->errors);
+        }
+    }
+
     private function data(): array
     {
         return ['kind' => 'expense', 'amountCents' => 12000, 'description' => 'Mercado da semana', 'category' => 'food', 'date' => '2026-12-29', 'account' => 'Aluguel'];

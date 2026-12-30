@@ -43,4 +43,26 @@ describe('Extrato', () => {
     expect(await screen.findByText('Lançamento restaurado.')).toBeInTheDocument();
     expect(screen.getByText('Mercado')).toBeInTheDocument();
   });
+
+  it('quebra descrições e detalhes longos sem retirar ações do extrato', async () => {
+    const description = 'DescricaoSemEspacos'.repeat(8);
+    const category = 'CategoriaSemEspacos'.repeat(8);
+    vi.mocked(getTransactions).mockResolvedValue({ transactions: [{ ...transaction, description }], categories: [{ id: 'food', label: category }], accounts: [] });
+    render(<MemoryRouter><Statement /></MemoryRouter>);
+
+    expect(await screen.findByText(description)).toHaveClass('[overflow-wrap:anywhere]');
+    expect(screen.getByText((text) => text.includes(category))).toHaveClass('[overflow-wrap:anywhere]');
+    expect(screen.getByRole('link', { name: `Editar ${description}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Excluir ${description}` })).toBeInTheDocument();
+  });
+
+  it('exibe os valores efetivados de cada mês separadamente', async () => {
+    vi.mocked(getAccounts).mockResolvedValue({ accounts: [{ ...account, payments: { '2026-12': { amountCents: 95000, paidAt: '2026-12-15' }, '2027-01': { amountCents: 92000, paidAt: '2027-01-15' } } }], categories: [] });
+    render(<MemoryRouter><Statement /></MemoryRouter>);
+
+    expect(await screen.findByText('− R$ 950,00')).toBeInTheDocument();
+    expect(screen.getByText('− R$ 920,00')).toBeInTheDocument();
+    expect(screen.getByText(/Conta efetivada · 12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Conta efetivada · 01\/2027/)).toBeInTheDocument();
+  });
 });

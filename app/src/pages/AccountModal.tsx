@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import type { Account, AccountInput, Category } from '../api';
 import { Modal } from '../components/OptionModal';
 import { Icon } from '../components/Icon';
+import { MoneyInput } from '../components/MoneyInput';
 import { amount, cents } from '../money';
 import { errorDetails } from './auth/Form';
 import type { Errors } from './auth/Form';
@@ -14,6 +15,7 @@ export function AccountModal({ account, categories, onClose, onSave, onCreateCat
   const [date, setDate] = useState(account?.dueDate ?? '');
   const [paid, setPaid] = useState(account?.paid ?? false);
   const [paidAt, setPaidAt] = useState(account?.paidAt ?? '');
+  const [recurring, setRecurring] = useState(account ? account.recurring ?? false : true);
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,7 +41,7 @@ export function AccountModal({ account, categories, onClose, onSave, onCreateCat
     if (Object.keys(validation).length) { setErrors(validation); return; }
     setBusy(true); setError(''); setErrors({});
     try {
-      await onSave({ label: label.trim(), category: category || null, amountCents: value.trim() ? cents(value) : null, dueDate: date || null, paid, ...(paidAt ? { paidAt } : {}) });
+      await onSave({ label: label.trim(), category: category || null, amountCents: value.trim() ? cents(value) : null, dueDate: date || null, paid, recurring, ...(paidAt ? { paidAt } : {}) });
     } catch (reason) {
       const details = errorDetails(reason); setError(details.message); setErrors(details.errors);
     } finally { setBusy(false); }
@@ -66,9 +68,10 @@ export function AccountModal({ account, categories, onClose, onSave, onCreateCat
       <div><label htmlFor="account-label" className="mb-2 block text-sm font-semibold text-ink">Nome da conta</label><input data-autofocus id="account-label" className="auth-input" maxLength={80} value={label} onChange={(event) => setLabel(event.target.value)} aria-invalid={errors.label ? true : undefined} aria-describedby={errors.label ? 'account-label-error' : undefined} />{errors.label && <p id="account-label-error" className="mt-1 text-sm text-[#a33232]">{errors.label}</p>}</div>
       <div><div className="mb-2 flex items-center justify-between gap-2"><label htmlFor="account-category" className="text-sm font-semibold text-ink">Categoria</label><button type="button" aria-label="Adicionar categoria" className="inline-flex min-h-12 items-center gap-1 text-xs font-semibold text-brand underline" onClick={() => { setCategoryError(''); setAddingCategory(true); }}><Icon name="plus" className="size-4" />Adicionar</button></div><select ref={categorySelect} id="account-category" className="auth-input" value={category} onChange={(event) => { if (event.target.value === '__add__') { setCategoryError(''); setAddingCategory(true); } else setCategory(event.target.value); }}><option value="">Sem categoria</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}<option value="__add__">+ Adicionar categoria</option></select>{errors.category && <p className="mt-1 text-sm text-[#a33232]">{errors.category}</p>}</div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div><label htmlFor="account-amount" className="mb-2 block text-sm font-semibold text-ink">Valor (R$)</label><input id="account-amount" inputMode="decimal" className="auth-input" placeholder="0,00" value={value} onChange={(event) => setValue(event.target.value)} aria-invalid={errors.amountCents ? true : undefined} />{errors.amountCents && <p className="mt-1 text-sm text-[#a33232]">{errors.amountCents}</p>}</div>
+        <div><label htmlFor="account-amount" className="mb-2 block text-sm font-semibold text-ink">Valor previsto (R$)</label><MoneyInput id="account-amount" className="auth-input" placeholder="0,00" value={value} onValueChange={setValue} aria-invalid={errors.amountCents ? true : undefined} />{errors.amountCents && <p className="mt-1 text-sm text-[#a33232]">{errors.amountCents}</p>}</div>
         <div><label htmlFor="account-date" className="mb-2 block text-sm font-semibold text-ink">Vencimento</label><input id="account-date" type="date" className="auth-input" value={date} onChange={(event) => setDate(event.target.value)} aria-invalid={errors.dueDate ? true : undefined} />{errors.dueDate && <p className="mt-1 text-sm text-[#a33232]">{errors.dueDate}</p>}</div>
       </div>
+      <label className="flex min-h-12 cursor-pointer items-center gap-3 text-sm text-muted"><input type="checkbox" className="size-5 shrink-0 accent-brand" checked={recurring} onChange={(event) => setRecurring(event.target.checked)} />Repetir todo mês</label>
       <label className="flex min-h-12 cursor-pointer items-center gap-3 text-sm text-muted"><input type="checkbox" className="size-5 accent-brand" checked={paid} onChange={(event) => setPaid(event.target.checked)} />Conta paga</label>
       {paid && <div><label htmlFor="account-paid-at" className="mb-2 block text-sm font-semibold text-ink">Data do pagamento</label><input id="account-paid-at" type="date" className="auth-input" value={paidAt} onChange={(event) => setPaidAt(event.target.value)} aria-invalid={errors.paidAt ? true : undefined} />{errors.paidAt && <p className="mt-1 text-sm text-[#a33232]">{errors.paidAt}</p>}<p className="mt-1 text-xs text-muted">Se não informar, será usada a data de hoje.</p></div>}
       <div className="flex flex-wrap justify-end gap-3"><button type="button" disabled={busy} className="min-h-12 rounded-xl px-4 text-sm font-semibold text-muted" onClick={onClose}>Cancelar</button><button type="submit" disabled={busy} className="min-h-12 rounded-xl bg-brand px-5 text-sm font-bold text-white hover:bg-brand-dark disabled:opacity-60">{busy ? 'Salvando...' : 'Salvar conta'}</button></div>

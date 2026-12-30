@@ -44,36 +44,32 @@ final class DashboardData
 
         $visibleAccounts = [];
         foreach ($accounts['accounts'] as $account) {
-            $due = $account['dueDate'];
-            $effective = $account['paid'] ? ($account['paidAt'] ?? $due) : null;
-            $effectiveMonth = $effective === null ? null : substr($effective, 0, 7);
-            $accountMonth = $account['paid'] ? $effectiveMonth : ($due === null ? null : substr($due, 0, 7));
-
-            if ($accountMonth !== null && $account['amountCents'] !== null && ($account['paid'] || $due >= $today)) {
-                $linked = 0;
-                foreach ($transactions['transactions'] as $transaction) {
-                    if ($transaction['kind'] === 'expense' && $transaction['accountId'] === $account['id'] && substr($transaction['date'], 0, 7) === $accountMonth) {
-                        $linked += $transaction['amountCents'];
+            $accountMonths = array_fill_keys(array_keys($allMonths), true);
+            if ($account['dueDate'] !== null) $accountMonths[substr($account['dueDate'], 0, 7)] = true;
+            foreach ($account['payments'] as $month => $payment) $accountMonths[$month] = true;
+            foreach ($accountMonths as $month => $_) {
+                $occurrence = self::occurrence($account, (string) $month, $current, $today);
+                if ($occurrence === null) continue;
+                $payment = $account['payments'][$month] ?? null;
+                $amount = $payment === null ? $account['amountCents'] : $payment['amountCents'];
+                if ($amount !== null) {
+                    $linked = 0;
+                    foreach ($transactions['transactions'] as $transaction) {
+                        if ($transaction['kind'] === 'expense' && $transaction['accountId'] === $account['id'] && substr($transaction['date'], 0, 7) === $month) $linked += $transaction['amountCents'];
                     }
+                    $allMonths[$month] ??= self::emptyMonth((string) $month);
+                    $type = $payment !== null && $payment['paidAt'] !== null && $payment['paidAt'] <= $today ? 'effective' : 'planned';
+                    $allMonths[$month][$type . 'Expenses'] += $payment !== null ? $amount - $linked : max(0, $amount - $linked);
                 }
-
-                $allMonths[$accountMonth] ??= self::emptyMonth($accountMonth);
-                $type = $account['paid'] && $effective !== null && $effective <= $today ? 'effective' : 'planned';
-                $allMonths[$accountMonth][$type . 'Expenses'] += max(0, $account['amountCents'] - $linked);
-            }
-
-            $visible = ($due !== null && substr($due, 0, 7) === $period)
-                || ($account['paid'] && $effectiveMonth === $period)
-                || (!$account['paid'] && $period === $current && ($due === null || $due < $period . '-01'));
-
-            if ($visible) {
+                if ($month !== $period) continue;
                 $visibleAccounts[] = [
                     'id' => $account['id'],
                     'name' => $account['label'],
                     'category' => $account['category'] === null ? 'Sem categoria' : ($categories[$account['category']] ?? 'Sem categoria'),
-                    'amount' => $account['amountCents'] === null ? null : $account['amountCents'] / 100,
-                    'status' => $account['paid'] && $effective !== null && $effective > $today ? 'due_soon' : $account['status'],
-                    'dueDate' => $due,
+                    'amount' => $amount === null ? null : $amount / 100,
+                    'forecastAmount' => $account['amountCents'] === null ? null : $account['amountCents'] / 100,
+                    'status' => $occurrence['status'],
+                    'dueDate' => $occurrence['dueDate'],
                 ];
             }
         }
@@ -100,6 +96,24 @@ final class DashboardData
     private static function emptyMonth(string $period): array
     {
         return ['period' => $period, 'effectiveIncome' => 0, 'effectiveExpenses' => 0, 'plannedIncome' => 0, 'plannedExpenses' => 0];
+    }
+
+    private static function occurrence(array $account, string $period, string $current, string $today): ?array
+    {
+        $payment = $account['payments'][$period] ?? null;
+        $due = $account['dueDate'];
+        $base = $due === null ? null : substr($due, 0, 7);
+        if ($base !== null && $account['recurring'] && $period >= $base) {
+            $month = DateTimeImmutable::createFromFormat('!Y-m', $period);
+            $day = min((int) substr($due, 8, 2), (int) $month->format('t'));
+            $due = $period . '-' . str_pad((string) $day, 2, '0', STR_PAD_LEFT);
+        } elseif ($base !== $period && $payment === null && !($base === null && $period === $current) && !(!$account['paid'] && $period === $current && $base !== null && $base < $period)) {
+            return null;
+        }
+        $status = $payment !== null ? (($payment['paidAt'] !== null && $payment['paidAt'] > $today) ? 'due_soon' : 'paid')
+            : ($due === null ? 'pending' : ($due < $today ? 'overdue' : ($due === $today ? 'due_today' : 'due_soon')));
+
+        return ['dueDate' => $due, 'status' => $status];
     }
 
     private static function totals(array $values, bool $future): array

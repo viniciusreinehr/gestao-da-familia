@@ -103,4 +103,15 @@ describe('API', () => {
     expect(await createTransactionOption('category', 'Pets')).toEqual({ id: 'cat_1', label: 'Pets' });
     expect(fetch).toHaveBeenNthCalledWith(3, '/api/transaction-options/category', expect.objectContaining({ method: 'POST', body: JSON.stringify({ label: 'Pets' }) }));
   });
+
+  it('efetiva e desfaz pagamentos por mês sem enviar a previsão', async () => {
+    const account = { id: 'acc_1', label: 'Energia', amountCents: 15000, dueDate: '2026-12-10', category: null, paid: true, status: 'paid', recurring: true, payments: { '2026-12': { amountCents: 18500, paidAt: '2026-12-15' } } };
+    const fetch = vi.fn().mockResolvedValueOnce(response(session)).mockResolvedValueOnce(response(account)).mockResolvedValueOnce(response({ ...account, paid: false, payments: {} }));
+    vi.stubGlobal('fetch', fetch);
+    const { saveAccountPayment, deleteAccountPayment } = await import('./api');
+    expect((await saveAccountPayment('acc_1', '2026-12', { amountCents: 18500, paidAt: '2026-12-15' })).payments?.['2026-12']?.amountCents).toBe(18500);
+    expect(fetch).toHaveBeenNthCalledWith(2, '/api/accounts/acc_1/payments/2026-12', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ amountCents: 18500, paidAt: '2026-12-15' }) }));
+    expect((await deleteAccountPayment('acc_1', '2026-12')).payments).toEqual({});
+    expect(fetch).toHaveBeenNthCalledWith(3, '/api/accounts/acc_1/payments/2026-12', expect.objectContaining({ method: 'DELETE' }));
+  });
 });

@@ -100,6 +100,8 @@ final class ApplicationTest extends TestCase
     {
         $root = $this->app->handle($this->request('/dashboard'));
         self::assertContains($root->getStatusCode(), [200, 503]);
+        self::assertSame('no-store', $root->getHeaderLine('Cache-Control'));
+        self::assertSame('no-store', $this->app->handle($this->request('/index.html'))->getHeaderLine('Cache-Control'));
         self::assertSame(404, $this->app->handle($this->request('/assets/missing.js'))->getStatusCode());
     }
 

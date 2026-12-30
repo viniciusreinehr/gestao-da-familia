@@ -146,6 +146,14 @@ final class Application
                 return self::json($response, ['message' => 'Conta excluída.']);
             });
 
+            $group->put('/accounts/{id:[a-zA-Z0-9_]+}/payments/{period:[0-9]{4}-[0-9]{2}}', static function (Request $request, Response $response, array $args) use ($auth, $authorization, $transactions): Response {
+                return self::json($response, $transactions->saveAccountPayment(self::user($request, $auth, $authorization)['id'], $args['id'], $args['period'], self::data($request)));
+            });
+
+            $group->delete('/accounts/{id:[a-zA-Z0-9_]+}/payments/{period:[0-9]{4}-[0-9]{2}}', static function (Request $request, Response $response, array $args) use ($auth, $authorization, $transactions): Response {
+                return self::json($response, $transactions->deleteAccountPayment(self::user($request, $auth, $authorization)['id'], $args['id'], $args['period']));
+            });
+
             $group->post('/transactions', static function (Request $request, Response $response) use ($auth, $authorization, $transactions): Response {
                 return self::json($response->withStatus(201), $transactions->create(self::user($request, $auth, $authorization)['id'], self::data($request)));
             });
@@ -187,13 +195,13 @@ final class Application
             if (!is_file($index)) {
                 $response->getBody()->write('Front não compilado. Execute npm run build ou docker compose up --build.');
 
-                return $response->withStatus(503)->withHeader('Content-Type', 'text/plain; charset=utf-8');
+                return $response->withStatus(503)->withHeader('Content-Type', 'text/plain; charset=utf-8')->withHeader('Cache-Control', 'no-store');
             }
 
             return (new ResponseFactory())->createResponse()
                 ->withBody((new StreamFactory())->createStreamFromFile($index))
                 ->withHeader('Content-Type', 'text/html; charset=utf-8')
-                ->withHeader('Cache-Control', 'no-cache');
+                ->withHeader('Cache-Control', 'no-store');
         });
 
         return $app;

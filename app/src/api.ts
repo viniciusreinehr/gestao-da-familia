@@ -21,6 +21,7 @@ export interface DashboardAccount {
   name: string;
   category: string;
   amount: number | null;
+  forecastAmount?: number | null;
   status: 'pending' | 'paid' | 'due_today' | 'due_soon' | 'overdue';
   dueDate: string | null;
 }
@@ -55,11 +56,18 @@ export interface AccountInput {
   category: string | null;
   paid: boolean;
   paidAt?: string | null;
+  recurring?: boolean;
 }
 
 export interface Account extends AccountInput {
   id: string;
   status: 'pending' | 'paid' | 'due_today' | 'due_soon' | 'overdue';
+  payments?: Record<string, AccountPayment>;
+}
+
+export interface AccountPayment {
+  amountCents: number | null;
+  paidAt: string | null;
 }
 
 export interface TransactionInput {
@@ -222,6 +230,10 @@ function isManagedAccount(value: unknown): value is Account {
     && 'category' in value && (value.category === null || typeof value.category === 'string')
     && 'paid' in value && typeof value.paid === 'boolean'
     && (!('paidAt' in value) || value.paidAt === null || isDate(value.paidAt))
+    && (!('recurring' in value) || typeof value.recurring === 'boolean')
+    && (!('payments' in value) || (isRecord(value.payments) && Object.entries(value.payments).every(([period, payment]) => /^\d{4}-(0[1-9]|1[0-2])$/.test(period) && isRecord(payment)
+      && 'amountCents' in payment && (payment.amountCents === null || (isNumber(payment.amountCents) && Number.isInteger(payment.amountCents) && payment.amountCents > 0))
+      && 'paidAt' in payment && (payment.paidAt === null || isDate(payment.paidAt)))))
     && 'status' in value && typeof value.status === 'string' && ['pending', 'paid', 'due_today', 'due_soon', 'overdue'].includes(value.status);
 }
 
@@ -246,6 +258,18 @@ export async function updateAccount(id: string, data: AccountInput): Promise<Acc
 
 export async function deleteAccount(id: string): Promise<void> {
   await authorized(`/api/accounts/${encodeURIComponent(id)}`, undefined, 'DELETE');
+}
+
+export async function saveAccountPayment(id: string, period: string, data: AccountPayment): Promise<Account> {
+  const result = await authorized(`/api/accounts/${encodeURIComponent(id)}/payments/${encodeURIComponent(period)}`, data, 'PUT');
+  if (!isManagedAccount(result)) throw new Error('A API não retornou uma conta válida.');
+  return result;
+}
+
+export async function deleteAccountPayment(id: string, period: string): Promise<Account> {
+  const result = await authorized(`/api/accounts/${encodeURIComponent(id)}/payments/${encodeURIComponent(period)}`, undefined, 'DELETE');
+  if (!isManagedAccount(result)) throw new Error('A API não retornou uma conta válida.');
+  return result;
 }
 
 export async function getTransactions(): Promise<{ transactions: Transaction[]; categories: Category[]; accounts: Category[] }> {
@@ -292,6 +316,7 @@ function isPeriod(value: unknown): value is string {
 function isAccount(value: unknown): value is DashboardAccount {
   return isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string'
     && typeof value.category === 'string' && (value.amount === null || isNumber(value.amount))
+    && (!('forecastAmount' in value) || value.forecastAmount === null || isNumber(value.forecastAmount))
     && typeof value.status === 'string' && ['pending', 'paid', 'due_today', 'due_soon', 'overdue'].includes(value.status)
     && (value.dueDate === null || isDate(value.dueDate));
 }

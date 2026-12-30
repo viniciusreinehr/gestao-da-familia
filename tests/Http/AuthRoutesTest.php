@@ -163,6 +163,13 @@ final class AuthRoutesTest extends TestCase
         $updated = $this->app->handle($this->request('PUT', '/api/accounts/' . $id, array_merge($data, ['label' => 'Aluguel novo']), $cookies, $csrf));
         self::assertSame('Aluguel novo', $this->json($updated)['label']);
         self::assertCount(1, $this->json($this->app->handle($this->request('GET', '/api/accounts', [], $cookies, $csrf)))['accounts']);
+        $payment = $this->app->handle($this->request('PUT', '/api/accounts/' . $id . '/payments/2026-12', ['amountCents' => 95000, 'paidAt' => '2026-12-15'], $cookies, $csrf));
+        self::assertSame(200, $payment->getStatusCode());
+        self::assertSame(95000, $this->json($payment)['payments']['2026-12']['amountCents']);
+        self::assertSame(90000, $this->json($payment)['amountCents']);
+        $undo = $this->app->handle($this->request('DELETE', '/api/accounts/' . $id . '/payments/2026-12', [], $cookies, $csrf));
+        self::assertSame(200, $undo->getStatusCode());
+        self::assertArrayNotHasKey('2026-12', $this->json($undo)['payments']);
         self::assertSame(200, $this->app->handle($this->request('DELETE', '/api/accounts/' . $id, [], $cookies, $csrf))->getStatusCode());
     }
 

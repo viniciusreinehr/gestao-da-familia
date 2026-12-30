@@ -39,6 +39,37 @@ describe('Lançamento Rápido', () => {
     expect(createTransaction).toHaveBeenCalledWith(expect.objectContaining({ kind: 'expense', amountCents: 12000, description: 'Mercado', category: 'food' }));
   });
 
+  it('aplica a máscara durante a digitação e envia o valor em centavos', async () => {
+    vi.mocked(createTransaction).mockResolvedValue(transaction);
+    render(<MemoryRouter><Transactions /></MemoryRouter>);
+    await screen.findByRole('option', { name: 'Alimentação' });
+    const value = screen.getByLabelText('Valor');
+    expect(value).toHaveAttribute('inputmode', 'decimal');
+    fireEvent.change(value, { target: { value: '1' } });
+    expect(value).toHaveValue('0,01');
+    fireEvent.change(value, { target: { value: '0,012' } });
+    expect(value).toHaveValue('0,12');
+    fireEvent.change(value, { target: { value: '123456' } });
+    expect(value).toHaveValue('1.234,56');
+    fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Mercado' } });
+    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: 'food' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    expect(await screen.findByText('Lançamento salvo.')).toBeInTheDocument();
+    expect(createTransaction).toHaveBeenCalledWith(expect.objectContaining({ amountCents: 123456 }));
+    expect(value).toHaveValue('');
+  });
+
+  it('mantém o cursor ao editar um dígito no meio do valor', async () => {
+    render(<MemoryRouter><Transactions /></MemoryRouter>);
+    await screen.findByRole('option', { name: 'Alimentação' });
+    const value = screen.getByLabelText('Valor');
+    fireEvent.change(value, { target: { value: '1.234,56' } });
+    fireEvent.change(value, { target: { value: '1.2934,56', selectionStart: 4, selectionEnd: 4 } });
+    expect(value).toHaveValue('12.934,56');
+    expect(value).toHaveProperty('selectionStart', 4);
+    expect(value).toHaveProperty('selectionEnd', 4);
+  });
+
   it('permite editar um lançamento vindo do extrato', async () => {
     vi.mocked(getTransactions).mockResolvedValue({ transactions: [transaction], categories, accounts: [] });
     vi.mocked(updateTransaction).mockResolvedValue({ ...transaction, amountCents: 15000 });
@@ -106,5 +137,21 @@ describe('Lançamento Rápido', () => {
     render(<MemoryRouter><Transactions /></MemoryRouter>);
     expect(screen.getByRole('button', { name: 'O que saiu (Contas/Gastos)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'O que entrou (Receitas/Entradas)' })).toBeInTheDocument();
+  });
+
+  it('mantém os campos e ações dentro do formulário com opções longas', async () => {
+    const label = 'CategoriaSemEspacos'.repeat(8);
+    vi.mocked(getTransactions).mockResolvedValue({ transactions: [], categories: [{ id: 'long', label }], accounts: [{ id: 'account', label }] });
+    render(<MemoryRouter><Transactions /></MemoryRouter>);
+    const category = await screen.findByRole('combobox', { name: 'Categoria' });
+    const account = screen.getByRole('combobox', { name: 'Contas da casa (opcional)' });
+
+    expect(category).toHaveClass('auth-input');
+    expect(category.parentElement).toHaveClass('min-w-0');
+    expect(account.parentElement).toHaveClass('min-w-0');
+    expect(category.parentElement?.parentElement).toHaveClass('grid-cols-1');
+    expect(screen.getByRole('button', { name: 'Adicionar categoria' })).toHaveClass('shrink-0');
+    expect(screen.getByRole('button', { name: 'Adicionar conta' })).toHaveClass('shrink-0');
+    expect(screen.getByRole('button', { name: 'Salvar lançamento' }).closest('form')).toHaveClass('w-full', 'min-w-0');
   });
 });
